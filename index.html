@@ -791,7 +791,7 @@ function defaultProfile(){var P=newProfile('Mi perfil');P.pristine=true;P.mt=0;D
 function deleteProfile(id){
   var q=D.profiles.filter(function(x){return x.id===id;})[0];if(!q)return;
   confirm2('¿Borrar el perfil <b>'+esc(q.name)+'</b> con todo su stock, sus proyectos y su diseño? No se puede deshacer.'+(D.sync.connected?'<br><br><b>Ojo:</b> este dispositivo sincroniza con Google Drive, así que el perfil también se va a borrar en los otros dispositivos con la misma cuenta. Si solo querés sacarlo de este dispositivo, primero tocá "Desconectar" en Ajustes → Google Drive.':''),function(){
-    D.profiles=D.profiles.filter(function(x){return x.id!==id;});SRC=null;D.gone[id]=Date.now();
+    D.profiles=D.profiles.filter(function(x){return x.id!==id;});SRC=null;if(D.sync.connected)D.gone[id]=Date.now();
     if(!D.profiles.length){defaultProfile();refreshAll();alert2('Quedó un perfil vacío llamado "Mi perfil". Podés cambiarle el nombre con Editar y cargar cajas en Stock cuando quieras.');return;}
     if(D.current===id)D.current=D.profiles[0].id;save();refreshAll();},'Borrar','Cancelar');
 }
@@ -1553,8 +1553,8 @@ function loadGis(){
   return gisLoading;
 }
 function getToken(interactive){
+  if(!D.sync.clientId){gToken=null;return Promise.reject(new Error('noid'));}
   if(gToken&&Date.now()<gTokenExp-60000)return Promise.resolve(gToken);
-  if(!D.sync.clientId)return Promise.reject(new Error('noid'));
   if(location.protocol!=='https:'&&location.hostname!=='localhost')return Promise.reject(new Error('proto'));
   return loadGis().then(function(){return new Promise(function(res,rej){
     var tc=google.accounts.oauth2.initTokenClient({client_id:D.sync.clientId,scope:'https://www.googleapis.com/auth/drive.appdata',
@@ -1573,7 +1573,7 @@ function upload(fileId){
 /* ---- merge: profiles are combined one by one, the newest version of each wins; deletions travel as markers ---- */
 function normData(o){if(!o.overrides)o.overrides={};if(!o.gone)o.gone={};if(!o.profiles)o.profiles=[];
   o.profiles.forEach(function(p){if(p.mt===undefined){p.mt=o.updatedAt||0;p.lg=1;}});if(o.ovMt===undefined)o.ovMt=o.updatedAt||0;return o;}
-function mergeData(L,R){
+function mergeData(L,R,since){
   var gone={},k;for(k in L.gone)gone[k]=L.gone[k];for(k in R.gone)gone[k]=Math.max(gone[k]||0,R.gone[k]);
   var rm={},lm={};R.profiles.forEach(function(p){rm[p.id]=p;});L.profiles.forEach(function(p){lm[p.id]=p;});
   var ids=L.profiles.map(function(p){return p.id;}).concat(R.profiles.filter(function(p){return !lm[p.id];}).map(function(p){return p.id;}));
@@ -1585,6 +1585,10 @@ function mergeData(L,R){
         if(R.profiles.some(function(x){return csig(x)===csig(l);})){p=JSON.parse(JSON.stringify(r));delete p.lg;}
         else{p.mt=Date.now();if(!L.profiles.some(function(x){return csig(x)===csig(r);})){var c=JSON.parse(JSON.stringify(r));delete c.lg;c.id=uid();c.name=r.name+' (otra versión)';c.mt=Date.now();extra.push(c);}}
       }
+    }else if(l&&r&&since&&sigOf(l)!==sigOf(r)&&(l.mt||0)>since&&(r.mt||0)>since){
+      /* reconnecting: this profile changed here and elsewhere while disconnected, so both versions stay */
+      p=JSON.parse(JSON.stringify(l));p.mt=Date.now();
+      if(!L.profiles.some(function(x){return csig(x)===csig(r);})){var c2=JSON.parse(JSON.stringify(r));c2.id=uid();c2.name=r.name+' (otra versión)';c2.mt=Date.now();extra.push(c2);}
     }else p=JSON.parse(JSON.stringify(!r?l:!l?r:((r.mt||0)>(l.mt||0)?r:l)));
     if(gone[id]&&gone[id]>=(p.mt||0))return;out.push(p);});
   out=out.concat(extra);
@@ -1596,7 +1600,7 @@ function mergeData(L,R){
   return {v:2,updatedAt:Math.max(L.updatedAt||0,R.updatedAt||0),overrides:JSON.parse(JSON.stringify(ovR?R.overrides:L.overrides)),ovMt:Math.max(L.ovMt||0,R.ovMt||0),
     gone:gone,profiles:out,current:L.current,sync:L.sync};
 }
-function csig(p){var q=JSON.parse(sigOf(p));delete q.id;delete q.name;return JSON.stringify(q);}
+function csig(p){var q=JSON.parse(sigOf(p));delete q.id;q.name=String(q.name||'').replace(/ \(otra versión\)$/,'');return JSON.stringify(q);}
 function core(o){return JSON.stringify({p:o.profiles,g:o.gone,o:o.overrides});}
 function syncNow(interactive){
   if(!navigator.onLine){gstat('Sin conexión: se sincroniza cuando vuelva internet.');return Promise.resolve();}
@@ -1607,7 +1611,7 @@ function syncNow(interactive){
     return gfetch('https://www.googleapis.com/drive/v3/files/'+f.id+'?alt=media').then(function(r){return r.json();}).then(function(remote){
       if(!remote||!remote.profiles)return upload(f.id).then(done);
       normData(remote);
-      var M=mergeData(D,remote),changedLocal=core(M)!==core(D),changedRemote=core(M)!==core(remote);
+      var M=mergeData(D,remote,!D.sync.connected&&D.sync.discAt||0),changedLocal=core(M)!==core(D),changedRemote=core(M)!==core(remote);
       if(changedLocal){backupLocal('Antes de sincronizar');applyMerged(M);}
       return (changedRemote?upload(f.id):Promise.resolve()).then(done);
     });
@@ -1616,7 +1620,7 @@ function syncNow(interactive){
 function applyMerged(M){var keep=D.sync;D=M;D.sync=keep;if(!D.profiles.length)defaultProfile();
   if(!D.profiles.some(function(p){return p.id===D.current;})){D.current=D.profiles[0].id;SRC=null;}
   resetSigs();save(false);labCache={};refreshAll();}
-function done(){D.sync.lastSync=Date.now();D.sync.lastRemote=D.updatedAt;D.sync.connected=true;save(false);gstat();renderSyncBtns();return Promise.resolve();}
+function done(){D.sync.lastSync=Date.now();D.sync.lastRemote=D.updatedAt;D.sync.connected=true;delete D.sync.discAt;save(false);gstat();renderSyncBtns();return Promise.resolve();}
 function fail(e){var m=e&&e.message;
   gstat(m==='noid'?'Falta el ID de cliente de Google.':m==='proto'?'La sincronización funciona solo con la app instalada desde internet (https), no abriendo el archivo directo.':m==='net'?'No se pudo conectar con Google. Revisá la conexión.':m==='auth'?'No se pudo iniciar sesión con Google (o se canceló).':'Error al sincronizar ('+m+').');}
 $('gsync').addEventListener('click',function(){D.sync.clientId=$('gcid').value.trim();save(false);syncNow(true);});
@@ -1631,7 +1635,7 @@ function disconnect(then){
   function go(wipe){closeModal();
     try{if(gToken&&window.google&&google.accounts&&google.accounts.oauth2)google.accounts.oauth2.revoke(gToken,function(){});}catch(e){}
     gToken=null;gTokenExp=0;
-    D.sync={clientId:D.sync.clientId,auto:false,lastSync:0,lastRemote:0,connected:false};
+    D.sync={clientId:D.sync.clientId,auto:false,lastSync:0,lastRemote:0,connected:false,discAt:wipe?0:Date.now()};
     if(wipe){backupLocal('Antes de borrar los datos de este dispositivo');D.profiles=[];D.gone={};D.overrides={};D.ovMt=0;D.current=null;SRC=null;defaultProfile();resetSigs();labCache={};}
     save(false);refreshAll();renderAju();gstat(wipe?'Desconectado. Este dispositivo quedó con un perfil vacío.':'Desconectado. Los perfiles quedaron en este dispositivo y ya no se sincronizan.');
     if(then)then(wipe);}
