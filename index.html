@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Tablero de mostacillas</title>
 <meta name="theme-color" content="#d8345f">
 <link rel="manifest" href="manifest.webmanifest">
@@ -52,6 +52,22 @@ nav button{flex:1 1 110px}
 canvas.prev{width:100%;height:auto;background:#222;border-radius:10px;display:block;touch-action:none;cursor:crosshair}
 .chk{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:15px;min-height:44px}
 .chk input{width:22px;height:22px;flex:none}
+.efsbar{display:none;gap:6px;align-items:center;margin-bottom:6px;overflow-x:auto;flex-wrap:nowrap}
+.efsbar select{width:auto;min-width:130px}
+.efsbar .mini{display:flex;gap:4px;flex-wrap:nowrap}
+.efsbar .mini button{width:34px;height:34px;min-width:34px;min-height:34px;padding:0;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #999}
+.efsbar .mini button.sel{box-shadow:0 0 0 3px #111}
+body.efs{overflow:hidden}
+body.efs #prevCard{position:fixed;inset:0;z-index:35;margin:0;border-radius:0;display:flex;flex-direction:column;padding:6px}
+body.efs #prevCard>h2,body.efs #psum,body.efs #editor{display:none}
+body.efs .efsbar{display:flex}
+body.efs #prevWrap{flex:1 1 auto;min-height:0;max-height:none!important}
+body.efs #prevWrap{display:flex}
+body.efs #prev{flex:0 0 auto}
+body.efs .efsbar,body.efs #zoomBar{flex:0 0 auto}
+body.efs #fsIn,body.efs #goMat{display:none}
+.efsbar>*{flex-shrink:0;white-space:nowrap}
+#prevWrap{touch-action:none}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:50;padding:12px}
 .modal.on{display:flex}
 .modal .box{background:#fff;color:var(--ink);border-radius:14px;padding:16px;max-width:620px;width:100%;max-height:92vh;overflow:auto}
@@ -151,10 +167,11 @@ canvas.prev{width:100%;height:auto;background:#222;border-radius:10px;display:bl
       <p class="mute">Empezá una placa vacía y pintá cuenta por cuenta con los colores que tenés.</p>
       <button id="blank" style="width:100%">Empezar un dibujo en blanco</button>
     </div>
-    <div class="card">
+    <div class="card" id="prevCard">
       <h2>Vista previa</h2>
+      <div class="efsbar" id="efsBar"><button id="fsOut">✕ Salir</button><select id="ftool" aria-label="Herramienta"><option value="paint">Pintar cuentas</option><option value="fill">Cambiar un color entero</option><option value="pick">Cuentagotas</option><option value="erase">Borrar cuentas</option><option value="zonefill">Pintar una zona</option><option value="zone">Borrar una zona</option><option value="move">Mover vista</option></select><button id="fcol" style="display:flex;align-items:center;gap:6px"><span class="sw" id="fsw" style="width:24px;height:24px"></span>Color</button><div class="mini" id="fused"></div></div>
       <div id="prevWrap" style="overflow:auto;max-height:72vh;border-radius:10px;background:#2a2a2a"><canvas class="prev" id="prev" width="520" height="520"></canvas></div>
-      <div class="btns" id="zoomBar" style="margin-top:6px;display:none;align-items:center"><button id="eundo" title="Deshacer (Ctrl+Z)">↶ Deshacer</button><button id="eredo" title="Rehacer (Ctrl+Y)">↷ Rehacer</button><span style="flex:1"></span><button id="zout" aria-label="Alejar">−</button><button id="zin" aria-label="Acercar">+</button><span class="mute" id="zlab">100 %</span></div>
+      <div class="btns" id="zoomBar" style="margin-top:6px;display:none;align-items:center"><button id="eundo" title="Deshacer (Ctrl+Z)">↶ Deshacer</button><button id="eredo" title="Rehacer (Ctrl+Y)">↷ Rehacer</button><span style="flex:1"></span><button id="zout" aria-label="Alejar">−</button><button id="zin" aria-label="Acercar">+</button><span class="mute" id="zlab">100 %</span><button id="fsIn" title="Dibujar en pantalla completa">⛶ Pantalla completa</button></div>
       <div class="summary" id="psum"><span class="mute">Todavía no cargaste ninguna imagen.</span></div>
       <div id="editor" style="display:none">
         <h3>Corregir colores</h3>
@@ -284,6 +301,12 @@ canvas.prev{width:100%;height:auto;background:#222;border-radius:10px;display:bl
       <div><label class="chk"><input type="checkbox" id="gauto"> Sincronizar al abrir y al terminar cada color</label></div>
     </div>
     <p class="mute" id="gstat"></p>
+    <div class="row">
+      <div><button id="gswap" style="width:100%">Cambiar de cuenta</button></div>
+      <div><button id="gdisc" style="width:100%">Desconectar este dispositivo</button></div>
+      <div><button id="grec" style="width:100%">Recuperar datos anteriores</button></div>
+    </div>
+    <p class="mute">Al sincronizar se juntan los perfiles de todos los dispositivos con la misma cuenta: un perfil nuevo se suma, y si el mismo perfil cambió en dos lados queda su versión más nueva. Borrar un perfil lo borra en todos. Para dejar de compartir un dispositivo (por ejemplo, si lo va a usar otra persona), tocá "Desconectar".</p>
   </div>
   <div class="card">
     <h2>Copia de seguridad en archivo</h2>
@@ -656,9 +679,25 @@ function loadAll(){
   if(!D||!D.profiles){D={v:2,updatedAt:0,overrides:{},profiles:[],current:null,sync:{clientId:'',auto:false,lastSync:0,lastRemote:0}};}
   if(!D.sync)D.sync={clientId:'',auto:false,lastSync:0,lastRemote:0};
   if(!D.overrides)D.overrides={};
+  if(!D.gone)D.gone={};
+  D.profiles.forEach(function(p){if(p.mt===undefined){p.mt=D.updatedAt||0;p.lg=1;}});
+  if(D.ovMt===undefined)D.ovMt=D.updatedAt||0;
+  if(D.sync.connected===undefined)D.sync.connected=!!D.sync.lastSync;
+  resetSigs();
 }
+/* each profile keeps its own modification time (mt) so devices can be merged profile by profile */
+var profSig={},ovSig=null;
+function sigOf(o){return JSON.stringify(o,function(k,v){return (k==='mt'||k==='pristine'||k==='lg')?undefined:v;});}
+function stampChanges(){
+  var now=Date.now(),seen={};
+  D.profiles.forEach(function(p){var s=sigOf(p);seen[p.id]=1;
+    if(profSig[p.id]!==s){if(profSig[p.id]!==undefined||!p.pristine){p.mt=now;delete p.pristine;delete p.lg;}profSig[p.id]=s;}});
+  for(var k in profSig)if(!seen[k])delete profSig[k];
+  var os=JSON.stringify(D.overrides||{});if(ovSig!==null&&os!==ovSig)D.ovMt=now;ovSig=os;
+}
+function resetSigs(){profSig={};D.profiles.forEach(function(p){profSig[p.id]=sigOf(p);});ovSig=JSON.stringify(D.overrides||{});}
 function save(dataChanged){
-  if(dataChanged!==false){D.updatedAt=Date.now();}
+  if(dataChanged!==false){D.updatedAt=Date.now();stampChanges();}
   try{localStorage.setItem(DATA_KEY,JSON.stringify(D));}catch(e){}
 }
 function saveDev(){try{localStorage.setItem(DEV_KEY,JSON.stringify(DV));}catch(e){}}
@@ -748,11 +787,11 @@ function profileWizard(first){
   setTimeout(function(){try{$('wn').focus();}catch(e){}},50);
 }
 /* an empty profile so the app is always usable; it can be renamed or filled later */
-function defaultProfile(){var P=newProfile('Mi perfil');D.profiles.push(P);D.current=P.id;save();return P;}
+function defaultProfile(){var P=newProfile('Mi perfil');P.pristine=true;P.mt=0;D.profiles.push(P);D.current=P.id;save();return P;}
 function deleteProfile(id){
   var q=D.profiles.filter(function(x){return x.id===id;})[0];if(!q)return;
-  confirm2('¿Borrar el perfil <b>'+esc(q.name)+'</b> con todo su stock, sus proyectos y su diseño? No se puede deshacer.',function(){
-    D.profiles=D.profiles.filter(function(x){return x.id!==id;});SRC=null;
+  confirm2('¿Borrar el perfil <b>'+esc(q.name)+'</b> con todo su stock, sus proyectos y su diseño? No se puede deshacer.'+(D.sync.connected?'<br><br><b>Ojo:</b> este dispositivo sincroniza con Google Drive, así que el perfil también se va a borrar en los otros dispositivos con la misma cuenta. Si solo querés sacarlo de este dispositivo, primero tocá "Desconectar" en Ajustes → Google Drive.':''),function(){
+    D.profiles=D.profiles.filter(function(x){return x.id!==id;});SRC=null;D.gone[id]=Date.now();
     if(!D.profiles.length){defaultProfile();refreshAll();alert2('Quedó un perfil vacío llamado "Mi perfil". Podés cambiarle el nombre con Editar y cargar cajas en Stock cuando quieras.');return;}
     if(D.current===id)D.current=D.profiles[0].id;save();refreshAll();},'Borrar','Cancelar');
 }
@@ -1046,12 +1085,30 @@ function renderEditor(){
   $('eused').innerHTML=used.map(function(id){var k=col(id);return '<button data-ec="'+esc(id)+'" class="'+(id===eColor?'sel':'')+'" style="background:'+esc(k.hex)+'" title="'+esc(id+' · '+k.name)+'" aria-label="'+esc(id+' '+k.name)+'"></button>';}).join('');
   $('eundo').disabled=!undoStack.length;$('eredo').disabled=!redoStack.length;
   if(c){var n=counts(pr.cells)[eColor]||0,s0=stock(eColor);$('estock').innerHTML='<b>'+esc(c.id)+'</b>: usás '+fmt(n)+' en el diseño · tenés '+fmt(s0)+(n>s0?' <span class="tag t-warn">faltan '+fmt(n-s0)+'</span>':'');}else $('estock').textContent='';
-  $('zoomBar').style.display='';$('zlab').textContent=Math.round(zoom*100)+' %';
-  var wrapW=$('prevWrap').clientWidth||500,cvp=$('prev'),maxH=Math.max(220,window.innerHeight*0.7),fitW=Math.min(wrapW,maxH*cvp.width/Math.max(1,cvp.height));
-  cvp.style.width=Math.round(fitW*zoom)+'px';cvp.style.maxWidth='none';cvp.style.margin=zoom<=1?'0 auto':'0';$('prev').style.touchAction=eTool==='move'?'auto':'none';$('prev').style.cursor=eTool==='move'?'grab':'crosshair';
+  $('zoomBar').style.display='';
+  $('ftool').value=eTool;$('fsw').style.background=c?c.hex:'transparent';
+  $('fused').innerHTML=used.map(function(id){var k=col(id);return '<button data-ec="'+esc(id)+'" class="'+(id===eColor?'sel':'')+'" style="background:'+esc(k.hex)+'" aria-label="'+esc(id+' '+k.name)+'"></button>';}).join('');
+  applyZoom();$('prev').style.touchAction='none';$('prev').style.cursor=eTool==='move'?'grab':'crosshair';
 }
-$('zin').addEventListener('click',function(){zoom=Math.min(4,zoom+0.5);renderEditor();var wr=$('prevWrap');wr.scrollLeft=(wr.scrollWidth-wr.clientWidth)/2;wr.scrollTop=(wr.scrollHeight-wr.clientHeight)/2;});
-$('zout').addEventListener('click',function(){zoom=Math.max(0.5,zoom>1?zoom-0.5:zoom-0.25);renderEditor();});
+function applyZoom(){
+  var wr=$('prevWrap'),cvp=$('prev'),fs=document.body.classList.contains('efs');
+  var wrapW=wr.clientWidth||500,maxH=fs?Math.max(150,wr.clientHeight-4):Math.max(220,window.innerHeight*0.7),fitW=Math.min(wrapW,maxH*cvp.width/Math.max(1,cvp.height));
+  cvp.style.width=Math.round(fitW*zoom)+'px';cvp.style.maxWidth='none';cvp.style.margin=fs?'auto':zoom<=1?'0 auto':'0';$('zlab').textContent=Math.round(zoom*100)+' %';
+}
+function setFs(on){
+  document.body.classList.toggle('efs',on);
+  try{if(on&&document.documentElement.requestFullscreen&&!document.fullscreenElement)document.documentElement.requestFullscreen().catch(function(){});
+    if(!on&&document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(function(){});}catch(e){}
+  zoom=1;setTimeout(renderEditor,60);setTimeout(applyZoom,400);
+}
+$('fsIn').addEventListener('click',function(){setFs(true);});
+$('fsOut').addEventListener('click',function(){setFs(false);});
+$('ftool').addEventListener('change',function(){eTool=this.value;renderEditor();});
+$('fcol').addEventListener('click',function(){$('echoose').click();});
+$('fused').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;eColor=b.getAttribute('data-ec');if(eTool==='pick'||eTool==='erase')eTool='paint';renderEditor();});
+window.addEventListener('resize',function(){if(!workMode&&prof()&&prof().project)applyZoom();});
+$('zin').addEventListener('click',function(){zoom=Math.min(8,zoom+0.5);renderEditor();var wr=$('prevWrap');wr.scrollLeft=(wr.scrollWidth-wr.clientWidth)/2;wr.scrollTop=(wr.scrollHeight-wr.clientHeight)/2;});
+$('zout').addEventListener('click',function(){zoom=Math.max(0.25,zoom>1?zoom-0.5:zoom-0.25);renderEditor();});
 $('etools').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;eTool=b.getAttribute('data-tool');renderEditor();});
 $('eused').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;eColor=b.getAttribute('data-ec');if(eTool==='pick'||eTool==='erase')eTool='paint';renderEditor();});
 $('echoose').addEventListener('click',function(){colorPicker('Elegí el color',function(id){eColor=id;if(eTool==='pick'||eTool==='erase')eTool='paint';renderEditor();});});
@@ -1084,23 +1141,55 @@ function applyAt(i){var pr=prof().project;if(i<0||i===lastCell)return;lastCell=i
   drawCell(i);}
 function drawCell(i){var pr=prof().project,cv=$('prev'),g=cv.getContext('2d'),cs=prevCs,x=i%pr.w,y=Math.floor(i/pr.w),id=pr.cells[i];
   g.fillStyle='#2a2a2a';g.fillRect(x*cs,y*cs,cs,cs);g.beginPath();g.arc(x*cs+cs/2,y*cs+cs/2,cs*0.45,0,Math.PI*2);g.fillStyle=id?col(id).hex:'#3a3a3a';g.fill();}
-var panning=null;
-$('prev').addEventListener('pointerdown',function(e){
-  var pr=prof()&&prof().project;if(!pr)return;
-  if(eTool==='move'){if(e.pointerType==='mouse'){var wr=$('prevWrap');panning={x:e.clientX,y:e.clientY,l:wr.scrollLeft,t:wr.scrollTop};}return;}
-  var i=cellAt(e);if(i<0)return;e.preventDefault();
+var panning=null,tps={},tpn=0,pinch=null,pinchUsed=false,tapAt=null;
+function tapTool(i){var pr=prof().project;if(i<0)return;
   if(eTool==='pick'){if(pr.cells[i]){eColor=pr.cells[i];eTool='paint';renderEditor();}return;}
   if(eTool==='zonefill'){if(!eColor)return;var fc=pr.cells[i];if(fc===eColor)return;snapshot();var sf=[i],seenF={};
     while(sf.length){var q2=sf.pop();if(seenF[q2]||pr.cells[q2]!==fc)continue;seenF[q2]=1;pr.cells[q2]=eColor;var fx=q2%pr.w,fy=(q2-fx)/pr.w;if(fx>0)sf.push(q2-1);if(fx<pr.w-1)sf.push(q2+1);if(fy>0)sf.push(q2-pr.w);if(fy<pr.h-1)sf.push(q2+pr.w);}
     if(fc)delete pr.done[fc];afterEdit();return;}
   if(eTool==='zone'){var zc=pr.cells[i];if(!zc)return;snapshot();var st=[i],seenZ={};while(st.length){var q=st.pop();if(seenZ[q]||pr.cells[q]!==zc)continue;seenZ[q]=1;pr.cells[q]='';var qx=q%pr.w,qy=(q-qx)/pr.w;if(qx>0)st.push(q-1);if(qx<pr.w-1)st.push(q+1);if(qy>0)st.push(q-pr.w);if(qy<pr.h-1)st.push(q+pr.w);}afterEdit();return;}
   if(eTool==='fill'){var from=pr.cells[i];if(!eColor||!from||from===eColor)return;snapshot();for(var k=0;k<pr.cells.length;k++)if(pr.cells[k]===from)pr.cells[k]=eColor;delete pr.done[from];afterEdit();return;}
-  snapshot();painting=true;lastCell=-1;try{this.setPointerCapture(e.pointerId);}catch(er){}applyAt(i);
+}
+function twoPts(){var a=[];for(var k in tps)a.push(tps[k]);return a.slice(0,2);}
+function startPinch(){
+  if(painting){painting=false;lastCell=-1;var pr=prof().project;if(undoStack.length)pr.cells=undoStack.pop();drawPreview();}
+  tapAt=null;panning=null;pinchUsed=true;
+  var p=twoPts(),mx=(p[0].x+p[1].x)/2,my=(p[0].y+p[1].y)/2,r=$('prev').getBoundingClientRect();
+  pinch={d0:Math.max(10,Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y)),z0:zoom,ax:(mx-r.left)/r.width,ay:(my-r.top)/r.height};
+}
+function movePinch(){
+  var p=twoPts(),mx=(p[0].x+p[1].x)/2,my=(p[0].y+p[1].y)/2,d=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y),wr=$('prevWrap');
+  zoom=Math.max(0.25,Math.min(8,pinch.z0*d/pinch.d0));applyZoom();
+  var r=$('prev').getBoundingClientRect();wr.scrollLeft+=(r.left-(mx-pinch.ax*r.width));wr.scrollTop+=(r.top-(my-pinch.ay*r.height));
+}
+var pw=$('prevWrap');
+pw.addEventListener('pointerdown',function(e){
+  var pr=prof()&&prof().project;if(!pr)return;
+  if(e.pointerType==='touch'){if(!tps[e.pointerId])tpn++;tps[e.pointerId]={x:e.clientX,y:e.clientY};if(tpn>=2){e.preventDefault();startPinch();return;}}
+  if(pinchUsed)return;
+  if(eTool==='move'){panning={x:e.clientX,y:e.clientY,l:pw.scrollLeft,t:pw.scrollTop};try{pw.setPointerCapture(e.pointerId);}catch(er){}return;}
+  var i=cellAt(e);if(i<0)return;e.preventDefault();
+  if(eTool!=='paint'&&eTool!=='erase'){tapAt={i:i,id:e.pointerId,x:e.clientX,y:e.clientY};return;}
+  snapshot();painting=true;lastCell=-1;try{pw.setPointerCapture(e.pointerId);}catch(er){}applyAt(i);
 });
-$('prev').addEventListener('pointermove',function(e){if(panning){var wr=$('prevWrap');wr.scrollLeft=panning.l-(e.clientX-panning.x);wr.scrollTop=panning.t-(e.clientY-panning.y);return;}if(painting)applyAt(cellAt(e));});
-window.addEventListener('pointerup',function(){panning=null;});
+pw.addEventListener('pointermove',function(e){
+  if(tps[e.pointerId]){tps[e.pointerId]={x:e.clientX,y:e.clientY};if(pinch&&tpn>=2){e.preventDefault();movePinch();return;}}
+  if(pinchUsed)return;
+  if(panning){pw.scrollLeft=panning.l-(e.clientX-panning.x);pw.scrollTop=panning.t-(e.clientY-panning.y);return;}
+  if(tapAt&&tapAt.id===e.pointerId&&Math.hypot(e.clientX-tapAt.x,e.clientY-tapAt.y)>12)tapAt=null;
+  if(painting)applyAt(cellAt(e));
+});
+function endPtr(e){
+  if(tps[e.pointerId]){delete tps[e.pointerId];tpn--;}
+  if(tpn<2)pinch=null;
+  if(tpn<=0){tpn=0;tps={};if(pinchUsed){pinchUsed=false;renderEditor();return;}}
+  if(pinchUsed)return;
+  panning=null;
+  if(tapAt&&tapAt.id===e.pointerId&&e.type==='pointerup'){var t=tapAt;tapAt=null;tapTool(t.i);return;}
+  tapAt=null;endPaint();
+}
+pw.addEventListener('pointerup',endPtr);pw.addEventListener('pointercancel',endPtr);
 function endPaint(){if(!painting)return;painting=false;lastCell=-1;afterEdit();}
-$('prev').addEventListener('pointerup',endPaint);$('prev').addEventListener('pointercancel',endPaint);
 function pinfo(){$('pinfo').textContent='Tu placa: '+DV.cols+' × '+DV.rows+' pines. Si el diseño es más chico, queda centrado.';}
 
 /* ================= blank drawing ================= */
@@ -1430,7 +1519,7 @@ function printSheets(){
 function renderAju(){
   renderProfiles();
   $('acols').value=DV.cols;$('amm').value=(DV.boardMM/10).toFixed(1);$('arows').value=DV.rows;$('alight').value=DV.light;$('adot').value=String(DV.dot);$('aside').value=DV.side;$('awater').value=String(DV.water);
-  $('aholes').checked=DV.holes;$('aplaced').checked=DV.placed;$('gcid').value=D.sync.clientId||'';$('gauto').checked=!!D.sync.auto;gstat();
+  $('aholes').checked=DV.holes;$('aplaced').checked=DV.placed;$('gcid').value=D.sync.clientId||'';$('gauto').checked=!!D.sync.auto;gstat();renderSyncBtns();
 }
 $('acols').addEventListener('change',function(){DV.cols=Math.max(4,Math.round(num('acols',52)));saveDev();pinfo();});
 $('arows').addEventListener('change',function(){DV.rows=Math.max(4,Math.round(num('arows',52)));saveDev();pinfo();});
@@ -1451,7 +1540,7 @@ $('bexp').addEventListener('click',function(){saveBytes(backupName(),JSON.string
 $('bimp').addEventListener('click',function(){$('bfile').click();});
 $('bfile').addEventListener('change',function(){var f=this.files&&this.files[0];if(!f)return;var r=new FileReader();r.onload=function(){
   try{var o=JSON.parse(r.result);if(!o.profiles)throw 0;
-    confirm2('¿Reemplazar todos los perfiles y el stock de este dispositivo por los de la copia?',function(){var keep=D.sync;D=o;D.sync=D.sync||keep;D.sync.clientId=keep.clientId||D.sync.clientId;save(false);labCache={};refreshAll();alert2('Copia cargada.');},'Reemplazar','Cancelar');
+    confirm2('¿Reemplazar todos los perfiles y el stock de este dispositivo por los de la copia?',function(){var keep=D.sync,now=Date.now();backupLocal('Antes de cargar una copia');D=o;D.sync=keep;if(!D.overrides)D.overrides={};D.gone={};D.ovMt=now;D.profiles.forEach(function(p){p.mt=now;delete p.pristine;});if(!D.profiles.length)defaultProfile();if(!prof())D.current=D.profiles[0].id;resetSigs();save(false);labCache={};refreshAll();alert2('Copia cargada.');},'Reemplazar','Cancelar');
   }catch(e){alert2('Ese archivo no parece una copia válida de esta app.');}};r.readAsText(f);this.value='';});
 
 /* ================= Google Drive sync ================= */
@@ -1471,7 +1560,7 @@ function getToken(interactive){
     var tc=google.accounts.oauth2.initTokenClient({client_id:D.sync.clientId,scope:'https://www.googleapis.com/auth/drive.appdata',
       callback:function(r){if(r&&r.access_token){gToken=r.access_token;gTokenExp=Date.now()+(r.expires_in||3600)*1000;res(gToken);}else rej(new Error('auth'));},
       error_callback:function(){rej(new Error('auth'));}});
-    tc.requestAccessToken({prompt:interactive?'':'none'});
+    tc.requestAccessToken({prompt:!interactive?'none':D.sync.connected?'':'select_account'});
   });});
 }
 function gfetch(url,opt){opt=opt||{};opt.headers=opt.headers||{};opt.headers.Authorization='Bearer '+gToken;return fetch(url,opt).then(function(r){if(!r.ok)throw new Error('http'+r.status);return r;});}
@@ -1481,29 +1570,118 @@ function upload(fileId){
   var multi='--'+bd+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(meta)+'\r\n--'+bd+'\r\nContent-Type: application/json\r\n\r\n'+body+'\r\n--'+bd+'--';
   return gfetch('https://www.googleapis.com/upload/drive/v3/files'+(fileId?'/'+fileId:'')+'?uploadType=multipart',{method:fileId?'PATCH':'POST',headers:{'Content-Type':'multipart/related; boundary='+bd},body:multi});
 }
+/* ---- merge: profiles are combined one by one, the newest version of each wins; deletions travel as markers ---- */
+function normData(o){if(!o.overrides)o.overrides={};if(!o.gone)o.gone={};if(!o.profiles)o.profiles=[];
+  o.profiles.forEach(function(p){if(p.mt===undefined){p.mt=o.updatedAt||0;p.lg=1;}});if(o.ovMt===undefined)o.ovMt=o.updatedAt||0;return o;}
+function mergeData(L,R){
+  var gone={},k;for(k in L.gone)gone[k]=L.gone[k];for(k in R.gone)gone[k]=Math.max(gone[k]||0,R.gone[k]);
+  var rm={},lm={};R.profiles.forEach(function(p){rm[p.id]=p;});L.profiles.forEach(function(p){lm[p.id]=p;});
+  var ids=L.profiles.map(function(p){return p.id;}).concat(R.profiles.filter(function(p){return !lm[p.id];}).map(function(p){return p.id;}));
+  var out=[],extra=[];ids.forEach(function(id){var l=lm[id],r=rm[id],p;
+    if(l&&r&&(l.lg||r.lg)){
+      /* first meeting after the update: dates are unknown, so if both versions differ neither is thrown away */
+      p=JSON.parse(JSON.stringify(l));delete p.lg;p.mt=Math.max(l.mt||0,r.mt||0);
+      if(sigOf(l)!==sigOf(r)){
+        if(R.profiles.some(function(x){return csig(x)===csig(l);})){p=JSON.parse(JSON.stringify(r));delete p.lg;}
+        else{p.mt=Date.now();if(!L.profiles.some(function(x){return csig(x)===csig(r);})){var c=JSON.parse(JSON.stringify(r));delete c.lg;c.id=uid();c.name=r.name+' (otra versión)';c.mt=Date.now();extra.push(c);}}
+      }
+    }else p=JSON.parse(JSON.stringify(!r?l:!l?r:((r.mt||0)>(l.mt||0)?r:l)));
+    if(gone[id]&&gone[id]>=(p.mt||0))return;out.push(p);});
+  out=out.concat(extra);
+  /* an untouched empty "Mi perfil" never pushes real profiles aside */
+  if(out.some(function(p){return !p.pristine;}))out=out.filter(function(p){return !p.pristine;});
+  else if(out.length>1)out=[out[0]];
+  for(k in gone)if(Date.now()-gone[k]>400*864e5)delete gone[k];
+  var ovR=(R.ovMt||0)>(L.ovMt||0);
+  return {v:2,updatedAt:Math.max(L.updatedAt||0,R.updatedAt||0),overrides:JSON.parse(JSON.stringify(ovR?R.overrides:L.overrides)),ovMt:Math.max(L.ovMt||0,R.ovMt||0),
+    gone:gone,profiles:out,current:L.current,sync:L.sync};
+}
+function csig(p){var q=JSON.parse(sigOf(p));delete q.id;delete q.name;return JSON.stringify(q);}
+function core(o){return JSON.stringify({p:o.profiles,g:o.gone,o:o.overrides});}
 function syncNow(interactive){
   if(!navigator.onLine){gstat('Sin conexión: se sincroniza cuando vuelva internet.');return Promise.resolve();}
+  if(!interactive&&!D.sync.connected)return Promise.resolve();
   gstat('Sincronizando…');
   return getToken(interactive).then(findFile).then(function(f){
     if(!f)return upload(null).then(done);
     return gfetch('https://www.googleapis.com/drive/v3/files/'+f.id+'?alt=media').then(function(r){return r.json();}).then(function(remote){
-      var s=D.sync,remoteChanged=(remote.updatedAt||0)>(s.lastRemote||0),localChanged=(D.updatedAt||0)>(s.lastSync||0);
-      if(remoteChanged&&localChanged&&interactive){
-        return new Promise(function(res){confirm2('Hay cambios en este dispositivo y también en Drive (de otro dispositivo). ¿Cuál querés conservar?',function(){upload(f.id).then(done).then(res,fail);},'Este dispositivo','Lo de Drive',function(){applyRemote(remote);done().then(res);});});
-      }
-      if(remoteChanged&&localChanged){gstat('Hay cambios en este dispositivo y en Drive. Tocá "Sincronizar ahora" para elegir cuál conservar.');return;}
-      if(remoteChanged&&!localChanged){applyRemote(remote);return done();}
-      if(localChanged||!remoteChanged)return upload(f.id).then(done);
+      if(!remote||!remote.profiles)return upload(f.id).then(done);
+      normData(remote);
+      var M=mergeData(D,remote),changedLocal=core(M)!==core(D),changedRemote=core(M)!==core(remote);
+      if(changedLocal){backupLocal('Antes de sincronizar');applyMerged(M);}
+      return (changedRemote?upload(f.id):Promise.resolve()).then(done);
     });
   }).catch(fail);
 }
-function applyRemote(remote){var keep=D.sync;D=remote;D.sync=keep;if(!D.profiles.some(function(p){return p.id===D.current;}))D.current=D.profiles[0]&&D.profiles[0].id;labCache={};refreshAll();}
-function done(){D.sync.lastSync=Date.now();D.sync.lastRemote=D.updatedAt;save(false);gstat();return Promise.resolve();}
+function applyMerged(M){var keep=D.sync;D=M;D.sync=keep;if(!D.profiles.length)defaultProfile();
+  if(!D.profiles.some(function(p){return p.id===D.current;})){D.current=D.profiles[0].id;SRC=null;}
+  resetSigs();save(false);labCache={};refreshAll();}
+function done(){D.sync.lastSync=Date.now();D.sync.lastRemote=D.updatedAt;D.sync.connected=true;save(false);gstat();renderSyncBtns();return Promise.resolve();}
 function fail(e){var m=e&&e.message;
   gstat(m==='noid'?'Falta el ID de cliente de Google.':m==='proto'?'La sincronización funciona solo con la app instalada desde internet (https), no abriendo el archivo directo.':m==='net'?'No se pudo conectar con Google. Revisá la conexión.':m==='auth'?'No se pudo iniciar sesión con Google (o se canceló).':'Error al sincronizar ('+m+').');}
 $('gsync').addEventListener('click',function(){D.sync.clientId=$('gcid').value.trim();save(false);syncNow(true);});
+
+/* ---- disconnect / change account ---- */
+function renderSyncBtns(){var on=!!D.sync.connected;$('gdisc').style.display=on?'':'none';$('gswap').style.display=on?'':'none';
+  $('gsync').textContent=on?'Sincronizar ahora':'Conectar con Google y sincronizar';}
+function disconnect(then){
+  openModal('<h2>Desconectar Google Drive</h2><p>Este dispositivo deja de sincronizar. Lo que ya está en Drive no se toca y los otros dispositivos siguen igual.</p><p><b>¿Qué hacemos con los perfiles que están guardados en este dispositivo?</b></p>'+
+    '<div class="btns" style="flex-direction:column"><button class="p" id="dkeep">Dejarlos en este dispositivo</button><button id="dwipe">Borrarlos de este dispositivo (en Drive quedan)</button><button id="dcan">Cancelar</button></div>');
+  $('dcan').onclick=closeModal;
+  function go(wipe){closeModal();
+    try{if(gToken&&window.google&&google.accounts&&google.accounts.oauth2)google.accounts.oauth2.revoke(gToken,function(){});}catch(e){}
+    gToken=null;gTokenExp=0;
+    D.sync={clientId:D.sync.clientId,auto:false,lastSync:0,lastRemote:0,connected:false};
+    if(wipe){backupLocal('Antes de borrar los datos de este dispositivo');D.profiles=[];D.gone={};D.overrides={};D.ovMt=0;D.current=null;SRC=null;defaultProfile();resetSigs();labCache={};}
+    save(false);refreshAll();renderAju();gstat(wipe?'Desconectado. Este dispositivo quedó con un perfil vacío.':'Desconectado. Los perfiles quedaron en este dispositivo y ya no se sincronizan.');
+    if(then)then(wipe);}
+  $('dkeep').onclick=function(){go(false);};$('dwipe').onclick=function(){go(true);};
+}
+$('gdisc').addEventListener('click',function(){disconnect();});
+$('gswap').addEventListener('click',function(){disconnect(function(wipe){
+  confirm2('Ahora elegí la otra cuenta de Google.'+(wipe?'':'<br><br>Los perfiles de este dispositivo se van a sumar a los de esa cuenta.'),function(){syncNow(true);},'Elegir cuenta','Más tarde');});});
+
+/* ---- recovery: local copies taken before every sync that changed data, plus Drive's earlier versions ---- */
+var BK_KEY='hama.respaldos.v1';
+function backupLocal(why){
+  var list;try{list=JSON.parse(localStorage.getItem(BK_KEY)||'[]');}catch(e){list=[];}
+  var snap=JSON.parse(JSON.stringify(D));delete snap.sync;list.unshift({t:Date.now(),why:why,d:snap});list=list.slice(0,6);
+  while(list.length){try{localStorage.setItem(BK_KEY,JSON.stringify(list));return;}catch(e){list.pop();}}
+}
+function profLine(p){var t=0;for(var k in p.stock)t+=Math.max(0,p.stock[k]);return esc(p.name)+' <span class="mute">('+fmt(t)+' cuentas · '+((p.saved||[]).length+(p.project?1:0))+' proyectos)</span>';}
+function fdate(t){return new Date(t).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});}
+$('grec').addEventListener('click',function(){
+  var list;try{list=JSON.parse(localStorage.getItem(BK_KEY)||'[]');}catch(e){list=[];}
+  var html='<h2>Recuperar datos anteriores</h2><p class="mute">Elegí una versión para ver sus perfiles. Recuperar no borra nada de lo que tenés ahora: los perfiles se agregan (si ya existe uno igual, entra como copia).</p><h3>Guardadas en este dispositivo</h3>'+
+    (list.length?'<div class="btns" style="flex-direction:column">'+list.map(function(b,i){return '<button data-bk="'+i+'" style="text-align:left">'+fdate(b.t)+' · '+esc(b.why)+' · '+b.d.profiles.length+(b.d.profiles.length===1?' perfil':' perfiles')+'</button>';}).join('')+'</div>':'<p class="mute">Todavía no hay copias en este dispositivo.</p>')+
+    '<h3>Guardadas en Google Drive</h3><div id="grevs"><p class="mute">'+(D.sync.connected?'Buscando…':'Conectá Google Drive para ver las versiones guardadas ahí.')+'</p></div><button id="rcan" style="width:100%;margin-top:12px">Cerrar</button>';
+  openModal(html);$('rcan').onclick=closeModal;
+  $('mbox').onclick=function(e){var b=e.target.closest('button[data-bk]');if(b)pickRestore(list[+b.getAttribute('data-bk')].d,fdate(list[+b.getAttribute('data-bk')].t));
+    var r=e.target.closest('button[data-rev]');if(r){var fid=r.getAttribute('data-f'),rid=r.getAttribute('data-rev'),when=r.getAttribute('data-t');r.disabled=true;
+      getToken(false).then(function(){return gfetch('https://www.googleapis.com/drive/v3/files/'+fid+'/revisions/'+rid+'?alt=media');}).then(function(x){return x.json();}).then(function(o){pickRestore(normData(o),when);}).catch(function(){r.disabled=false;alert2('No se pudo bajar esa versión de Drive.');});}};
+  if(!D.sync.connected)return;
+  getToken(false).then(findFile).then(function(f){if(!f)throw new Error('none');
+    return gfetch('https://www.googleapis.com/drive/v3/files/'+f.id+'/revisions?fields=revisions(id,modifiedTime)&pageSize=200').then(function(r){return r.json();}).then(function(j){
+      var rv=(j.revisions||[]).slice().reverse();if(!$('grevs'))return;
+      $('grevs').innerHTML=rv.length?'<div class="btns" style="flex-direction:column">'+rv.map(function(v){var t=fdate(Date.parse(v.modifiedTime));return '<button data-rev="'+esc(v.id)+'" data-f="'+esc(f.id)+'" data-t="'+esc(t)+'" style="text-align:left">'+esc(t)+'</button>';}).join('')+'</div><p class="mute">Google guarda las versiones anteriores unos 30 días.</p>':'<p class="mute">Drive no tiene versiones anteriores.</p>';});
+  }).catch(function(){if($('grevs'))$('grevs').innerHTML='<p class="mute">No se pudieron leer las versiones de Drive (probá tocar "Sincronizar ahora" primero).</p>';});
+});
+function pickRestore(data,when){
+  var ps=(data.profiles||[]).filter(function(p){return !p.pristine;});
+  if(!ps.length){alert2('Esa versión no tiene perfiles con datos.');return;}
+  openModal('<h2>Versión del '+esc(when)+'</h2><p>Marcá los perfiles que querés recuperar:</p>'+ps.map(function(p,i){return '<label class="chk" style="display:flex;margin:6px 0"><input type="checkbox" data-ri="'+i+'" checked> '+profLine(p)+'</label>';}).join('')+
+    '<div class="row" style="margin-top:12px"><div><button class="p" id="rok" style="width:100%">Recuperar</button></div><div><button id="rno" style="width:100%">Cancelar</button></div></div>');
+  $('rno').onclick=closeModal;
+  $('rok').onclick=function(){var now=Date.now(),n=0,ch=document.querySelectorAll('#mbox input[data-ri]');
+    for(var i=0;i<ch.length;i++){if(!ch[i].checked)continue;var p=JSON.parse(JSON.stringify(ps[+ch[i].getAttribute('data-ri')]));
+      if(D.profiles.some(function(x){return x.id===p.id;})){p.id=uid();p.name=p.name+' (recuperado '+when.slice(0,5)+')';}
+      delete D.gone[p.id];p.mt=now;delete p.pristine;D.profiles.push(p);n++;}
+    closeModal();if(!n)return;
+    D.profiles=D.profiles.filter(function(x){return !(x.pristine&&D.profiles.length>1);});if(!prof())D.current=D.profiles[0].id;
+    save();refreshAll();alert2(n===1?'Se recuperó 1 perfil.':'Se recuperaron '+n+' perfiles.');if(D.sync.connected)syncAuto();};
+}
 var syncTimer=null;
-function syncAuto(){if(!D.sync.auto||!D.sync.clientId)return;clearTimeout(syncTimer);syncTimer=setTimeout(function(){syncNow(false);},1500);}
+function syncAuto(){if(!D.sync.auto||!D.sync.clientId||!D.sync.connected)return;clearTimeout(syncTimer);syncTimer=setTimeout(function(){syncNow(false);},1500);}
 
 /* ================= work / calibration ================= */
 var wc=$('wc'),panel=$('panel');
@@ -1648,7 +1826,7 @@ window.hamaKey=function(dir){if(workMode!=='work')return false;step(dir==='prev'
 loadAll();modeUI();
 $('hdots').innerHTML=['3-06','3-12','1-17','1-16','1-14','2-14'].map(function(id){return '<i style="background:'+esc(col(id).hex)+'"></i>';}).join('');
 if(!D.profiles.length){renderProfSel();pinfo();drawPreview();profileWizard(true);}
-else{if(!prof())D.current=D.profiles[0].id;refreshAll();if(D.sync.auto&&D.sync.clientId)setTimeout(function(){syncNow(false);},1200);}
+else{if(!prof())D.current=D.profiles[0].id;refreshAll();if(D.sync.auto&&D.sync.clientId&&D.sync.connected)setTimeout(function(){syncNow(false);},1200);}
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){navigator.serviceWorker.register('sw.js').catch(function(){});}
 window.addEventListener('online',syncAuto);
 })();
