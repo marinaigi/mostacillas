@@ -1215,14 +1215,20 @@ function guardUnsaved(go){
 $('psave').addEventListener('click',function(){
   var P=prof(),pr=P.project;if(!pr)return;P.saved=P.saved||[];
   var ex=pr.savedId&&P.saved.filter(function(x){return x.id===pr.savedId;})[0];
-  openModal('<h2>Guardar proyecto</h2><label for="sn">Nombre</label><input type="text" id="sn" value="'+esc((ex&&ex.name)||pr.name||'Proyecto '+(P.saved.length+1))+'">'+
-    '<div class="row" style="margin-top:12px">'+(ex?'<div><button class="p" id="sup" style="width:100%">Guardar cambios</button></div><div><button id="snew" style="width:100%">Guardar como nuevo</button></div>':'<div><button class="p" id="snew" style="width:100%">Guardar</button></div>')+'<div><button id="scan" style="width:100%">Cancelar</button></div></div>');
+  openModal('<h2>Guardar proyecto</h2>'+(ex?'<p class="mute">Este diseño ya está guardado como <b>'+esc(ex.name)+'</b>. Si le ponés otro nombre, se guarda como un proyecto nuevo y "'+esc(ex.name)+'" queda como estaba.</p>':'')+
+    '<label for="sn">Nombre</label><input type="text" id="sn" value="'+esc((ex&&ex.name)||pr.name||'Proyecto '+(P.saved.length+1))+'">'+
+    '<div class="btns" style="flex-direction:column;margin-top:12px"><button class="p" id="sA"></button>'+(ex?'<button id="sB"></button>':'')+'<button id="scan">Cancelar</button></div>');
   $('scan').onclick=closeModal;
   function store(target){var name=$('sn').value.trim()||'Proyecto';var rec={id:target?target.id:uid(),name:name,date:Date.now(),w:pr.w,h:pr.h,cells:pr.cells.slice()};
     if(target){P.saved=P.saved.map(function(x){return x.id===target.id?rec:x;});}else P.saved.unshift(rec);
     pr.savedId=rec.id;pr.name=name;pr.dirty=false;save();closeModal();alert2('Proyecto "'+esc(name)+'" guardado. Lo encontrás en Mis proyectos.');syncAuto();}
-  if($('sup'))$('sup').onclick=function(){store(ex);};
-  $('snew').onclick=function(){store(null);};
+  function upd(){if(!ex){$('sA').textContent='Guardar';$('sA').onclick=function(){store(null);};return;}
+    var same=$('sn').value.trim()===ex.name;
+    if(same){$('sA').textContent='Guardar cambios en "'+ex.name+'"';$('sA').onclick=function(){store(ex);};
+      $('sB').textContent='Guardar como proyecto nuevo';$('sB').onclick=function(){store(null);};}
+    else{$('sA').textContent='Guardar como proyecto nuevo';$('sA').onclick=function(){store(null);};
+      $('sB').textContent='Reemplazar "'+ex.name+'" (se pierde la versión anterior)';$('sB').onclick=function(){store(ex);};}}
+  $('sn').addEventListener('input',upd);upd();
 });
 function thumb(rec,size){
   var cs=Math.max(2,Math.floor(size/Math.max(rec.w,rec.h))),c=document.createElement('canvas');c.width=rec.w*cs;c.height=rec.h*cs;
